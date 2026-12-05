@@ -1,64 +1,97 @@
 <div align="center">
-<img src="assets/logo-preview.webp" width="112" alt="Original Chess-Yu pawn, knight and rook logo"/>
-<img src="assets/banner.svg" width="100%" alt="Chess-Yu — One move closer."/>
-<p><strong>Offline practice · Bluetooth multiplayer · Online friend matches</strong></p>
-<p><code>ANDROID 8.0+</code> · <code>1.0.0</code> · <code>PRIVATE LAUNCH DRAFT</code></p>
-<p><a href="#play-your-way">Features</a> · <a href="docs/FEATURES.md">Player guide</a> · <a href="docs/QA.md">Release checklist</a></p>
+
+<img src="assets/banner.svg" width="100%" alt="Chess-Yu — One move closer. Original chess logo."/>
+
+<strong>Play your way. Learn at your pace. Make every move count.</strong>
+
+[Experience](#experience) · [Screenshots](#on-device) · [Player guide](docs/FEATURES.md) · [Releases](https://github.com/krishn4w/Chess-Yu/releases)
+
+`Android 8.0+` · `1.0.0` · `Private launch draft`
+
 </div>
 
-An independent, board-first chess app by [Krishn4w](https://github.com/Krishn4w). Play offline, learn, review games, or invite a friend. No account is required for casual rooms.
+<img src="assets/capabilities.svg" width="100%" alt="17 opponents, 1–3000 adjustable practice level, 14 lessons, 7 board palettes"/>
 
-## Play your way
-
-| Mode | Experience |
-| :--- | :--- |
-| **Offline bots** | 17 opponents and custom practice strength from 1–3000. |
-| **Pass & Play** | Two players, one phone, no network needed. |
-| **Bluetooth** | Nearby Android-to-Android matches without internet; real two-phone verification pending. |
-| **Online** | Casual rooms with QR invites, links and typed room codes. |
-| **Learn** | 14 playable lessons covering openings, tactics and endgames. |
-| **Analysis** | Review games, local engine suggestions, PGN import and export. |
-
-### 01 — Challenge the engine
-
-Select a character opponent or tune a custom practice level. Choose a side and clock setting, including untimed play. The 1–3000 scale is an approximate training control, not certified human Elo. Stockfish Lite and optional Full engine support are described in the source kit.
-
-### 02 — Play a friend
-
-Host or join a nearby Bluetooth match, invite a friend to an online room, or share one device with Pass & Play. Online invites expire and rooms are casual, not ranked. Android 8–11 uses paired devices; newer devices may show a discovery radar with the appropriate permissions.
-
-### 03 — Analyze and improve
-
-Use local hints, replay moves and analyze positions. Keep games in the local library and import or export PGN. Work through offline lessons by playing guided moves.
-
-### 04 — Personalize the board
-
-Classic, Moss, Walnut, Slate, Ink, Dusk and Sand palettes. Toggle coordinates, last-move highlights and legal move markers; flip the board as needed. The surrounding interface stays monochrome.
+Chess-Yu brings offline chess, nearby Bluetooth play, internet friend rooms and local analysis into a focused black-and-white interface. Built for casual games, deliberate practice and reviewing the moves that matter.
 
 ## On device
 
-Eight owner-provided screenshots are included in the local publishing draft: play modes, bots, custom engine strength, game board, hints, board options, analysis and analysis palette. The full-resolution gallery is awaiting transfer to this repository; no simulated app screens are used.
+<div align="center">
+<img src="assets/screenshots/play-preview.webp" width="600" alt="Real app previews: home, character bots, custom strength and game board"/>
+<br/><sub>01 · Play modes &nbsp; / &nbsp; 02 · Character bots &nbsp; / &nbsp; 03 · Custom strength &nbsp; / &nbsp; 04 · Game board</sub>
+<br/><br/>
+<img src="assets/screenshots/review-preview.webp" width="600" alt="Real app previews: hint, board options, analysis and analysis palette"/>
+<br/><sub>05 · Hint &nbsp; / &nbsp; 06 · Board options &nbsp; / &nbsp; 07 · Analysis &nbsp; / &nbsp; 08 · Analysis palette</sub>
+</div>
 
-## Android release
+<sub>Eight genuine owner-supplied screens in compact, low-resolution preview strips. Full-size gallery remains in the local launch package. Artwork clearance is pending before public publication. Screenshots show the interface, not independent multiplayer test results.</sub>
 
-| Detail | Value |
+## Experience
+
+### 01 / Play bots
+
+Choose among 17 character opponents, grouped by difficulty: Beginner, Club, Advanced, Master and final boss. Earn mission points on eligible first wins. Choose White, Black or random side and a time control, including untimed play.
+
+### 02 / Custom engine
+
+Set any practice strength from 1 to 3000 using a slider or preset steps. Select Stockfish Lite or optional Full at the maximum setting and adjust thinking time for untimed games. The scale is a training control rather than independently calibrated Elo.
+
+### 03 / Pass & Play
+
+Share one Android device for two-player chess. No server, account, pairing or internet connection needed.
+
+### 04 / Bluetooth multiplayer
+
+Host or join a nearby match. Android 12+ supports discovery with the appropriate permissions; Android 8–11 uses paired devices. This is designed for internet-free Android-to-Android play. Real two-phone verification remains a release gate.
+
+### 05 / Online friend rooms
+
+Create a casual room and share a QR invite, link or typed room code. A friend can join from the app or browser with an internet connection. Rooms are time-limited; this is not ranked matchmaking. No account required.
+
+### 06 / Analysis and practice
+
+Replay positions, request a local engine suggestion, use hints, step backward or forward through game history, review moves and export PGN. The game interface includes a move list, undo, resign and a new-game action where available.
+
+### 07 / Learn
+
+Fourteen playable offline lessons cover openings, tactics and endgames through guided moves.
+
+### 08 / Game library
+
+Keep saved games on the device, import PGN, return to positions and export records. Eligible completed games can produce a shareable win card. Export important games before replacing a test build.
+
+### 09 / Board design
+
+| Palettes | Board aids |
 | :--- | :--- |
-| Version | 1.0.0 |
+| Classic · Moss · Walnut · Slate · Ink · Dusk · Sand | Coordinates · last-move highlighting · legal moves · flip board |
+
+The board is the focus. Controls stay monochrome; changing palettes changes the board rather than the whole app.
+
+## Release 1.0.0
+
+| Platform | Release information |
+| :--- | :--- |
+| Android | 8.0+ / API 26 |
+| Target API | 35 |
 | Version code | 8 |
 | Application ID | `com.krishn4w.chessyu` |
-| Minimum Android | 8.0 (API 26) |
-| Target API | 35 |
-| Architecture | Web chess UI within Android shell and native Bluetooth bridge |
-| Status | Signed APK pending |
+| Availability | Signed APK pending |
 
-The signed, tested installer is not yet published. Keep private test builds until local games have been exported. See the [release checklist](docs/QA.md) before distribution.
+[View releases](https://github.com/krishn4w/Chess-Yu/releases) once the signed installer has been published. No unsigned installer is offered for download.
 
-**[Releases](https://github.com/Krishn4w/Chess-Yu-/releases)**
+## Engineering
 
-## Technology and notices
+Android WebView shell, local web chess UI and a native Bluetooth bridge. The supplied source uses chess.js, node-qrcode and Stockfish.js 19.0.1. Public source distribution requires the exact engine corresponding source or a compliant source offer, required third-party notices and artwork clearance. The full source tree has not yet been transferred.
 
-The source kit uses chess.js, node-qrcode and Stockfish.js 19.0.1. Required notices and exact engine corresponding source must accompany public distribution. The owner's project license and artwork rights are separate. Full application source and license files are awaiting upload.
+[Player guide](docs/FEATURES.md) · [Verification and release gates](docs/QA.md)
 
 ---
 
-<div align="center"><strong>CHESS-YU · One move closer.</strong><br/><a href="https://github.com/Krishn4w">Developer portfolio</a></div>
+<div align="center">
+
+**CHESS-YU / One move closer.**
+
+An independent project by [Krishn4w](https://github.com/krishn4w). Not affiliated with Chess.com.
+
+</div>
