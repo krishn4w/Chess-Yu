@@ -4,7 +4,7 @@
 
 <strong>Play your way. Learn at your pace. Make every move count.</strong>
 
-[Experience](#experience) · [Screenshots](#on-device) · [Player guide](docs/FEATURES.md) · [Releases](https://github.com/krishn4w/Chess-Yu/releases)
+[Showcase](#interface-showcase) · [Experience](#experience) · [Screenshots](#on-device) · [Player guide](docs/FEATURES.md) · [Releases](https://github.com/krishn4w/Chess-Yu/releases)
 
 `Android 8.0+` · `1.0.0` · `Private release`
 
@@ -19,9 +19,25 @@ f3a4943751fa4f2ba1b9290cb43670597cf7131b337f49d61302ba6c062e7a3c
 
 </div>
 
-<img src="assets/capabilities.svg" width="100%" alt="17 opponents, 1–3000 adjustable practice level, 14 lessons, 7 board palettes"/>
+<img src="assets/capabilities.svg" width="100%" alt="17 opponents, adjustable practice level, 14 lessons, 7 board palettes"/>
 
 Chess-Yu brings offline chess, nearby Bluetooth play, internet friend rooms and local analysis into a focused black-and-white interface. Built for casual games, deliberate practice and reviewing the moves that matter.
+
+## Interface showcase
+
+Six distinct visual treatments of Chess-Yu features. These are scalable design illustrations, not screenshots of the installed app.
+
+<a href="assets/showcase/01-play.svg"><img src="assets/showcase/01-play.svg" width="100%" alt="Play modes — AMOLED / EDITORIAL"/></a>
+
+<a href="assets/showcase/02-engine.svg"><img src="assets/showcase/02-engine.svg" width="100%" alt="Custom engine — TECHNICAL / GRID"/></a>
+
+<a href="assets/showcase/03-board.svg"><img src="assets/showcase/03-board.svg" width="100%" alt="Board customization — CLASSIC / BOARD STUDY"/></a>
+
+<a href="assets/showcase/04-connect.svg"><img src="assets/showcase/04-connect.svg" width="100%" alt="Multiplayer — NETWORK / BLUEPRINT"/></a>
+
+<a href="assets/showcase/05-analysis.svg"><img src="assets/showcase/05-analysis.svg" width="100%" alt="Analysis — ANALYSIS / GLASS"/></a>
+
+<a href="assets/showcase/06-learn.svg"><img src="assets/showcase/06-learn.svg" width="100%" alt="Offline lessons — MINIMAL / TYPOGRAPHIC"/></a>
 
 ## On device
 
