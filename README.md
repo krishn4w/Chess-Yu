@@ -6,7 +6,16 @@
 
 [Experience](#experience) · [Screenshots](#on-device) · [Player guide](docs/FEATURES.md) · [Releases](https://github.com/krishn4w/Chess-Yu/releases)
 
-`Android 8.0+` · `1.0.0` · `Private launch draft`
+`Android 8.0+` · `1.0.0` · `Private release`
+
+
+**[Download v1.0.0 APK · 2.19 MB](https://github.com/krishn4w/Chess-Yu/releases/download/v1.0.0/Chess-Yu-1.0.0.apk)** (authorized repository users only)
+
+SHA-256 (GitHub release asset metadata):
+
+```text
+f3a4943751fa4f2ba1b9290cb43670597cf7131b337f49d61302ba6c062e7a3c
+```
 
 </div>
 
@@ -16,15 +25,20 @@ Chess-Yu brings offline chess, nearby Bluetooth play, internet friend rooms and 
 
 ## On device
 
+<details>
+<summary>Open compact interface previews</summary>
+
 <div align="center">
-<img src="assets/screenshots/play-preview.webp" width="600" alt="Real app previews: home, character bots, custom strength and game board"/>
+<img src="assets/screenshots/play-preview.webp" width="300" alt="Real app previews: home, character bots, custom strength and game board"/>
 <br/><sub>01 · Play modes &nbsp; / &nbsp; 02 · Character bots &nbsp; / &nbsp; 03 · Custom strength &nbsp; / &nbsp; 04 · Game board</sub>
 <br/><br/>
-<img src="assets/screenshots/review-preview.webp" width="600" alt="Real app previews: hint, board options, analysis and analysis palette"/>
+<img src="assets/screenshots/review-preview.webp" width="300" alt="Real app previews: hint, board options, analysis and analysis palette"/>
 <br/><sub>05 · Hint &nbsp; / &nbsp; 06 · Board options &nbsp; / &nbsp; 07 · Analysis &nbsp; / &nbsp; 08 · Analysis palette</sub>
 </div>
 
 <sub>Eight genuine owner-supplied screens in compact, low-resolution preview strips. Full-size gallery remains in the local launch package. Artwork clearance is pending before public publication. Screenshots show the interface, not independent multiplayer test results.</sub>
+
+</details>
 
 ## Experience
 
@@ -76,9 +90,9 @@ The board is the focus. Controls stay monochrome; changing palettes changes the 
 | Target API | 35 |
 | Version code | 8 |
 | Application ID | `com.krishn4w.chessyu` |
-| Availability | Signed APK pending |
+| Availability | APK attached to private release |
 
-[View releases](https://github.com/krishn4w/Chess-Yu/releases) once the signed installer has been published. No unsigned installer is offered for download.
+[View v1.0.0 release](https://github.com/krishn4w/Chess-Yu/releases/tag/v1.0.0). Repository access is required. The release description reports a signed APK; physical two-device testing and independent signature verification remain separate checks.
 
 ## Engineering
 
@@ -95,3 +109,6 @@ Android WebView shell, local web chess UI and a native Bluetooth bridge. The sup
 An independent project by [Krishn4w](https://github.com/krishn4w). Not affiliated with Chess.com.
 
 </div>
+
+
+<sub>Part of the [KRISHN4W product collection](https://github.com/krishn4w#products). Documentation refreshed 7 December 2026.</sub>
