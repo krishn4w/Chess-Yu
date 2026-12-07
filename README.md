@@ -6,10 +6,10 @@
 
 [Showcase](#interface-showcase) · [Experience](#experience) · [Screenshots](#on-device) · [Player guide](docs/FEATURES.md) · [Releases](https://github.com/krishn4w/Chess-Yu/releases)
 
-`Android 8.0+` · `1.0.0` · `Private release`
+`Android 8.0+` · `1.0.0` · `Public Android release`
 
 
-**[Download v1.0.0 APK · 2.19 MB](https://github.com/krishn4w/Chess-Yu/releases/download/v1.0.0/Chess-Yu-1.0.0.apk)** (authorized repository users only)
+**[Download v1.0.0 APK · 2.19 MB](https://github.com/krishn4w/Chess-Yu/releases/download/v1.0.0/Chess-Yu-1.0.0.apk)**
 
 SHA-256 (GitHub release asset metadata):
 
@@ -52,7 +52,7 @@ Six distinct visual treatments of Chess-Yu features. These are scalable design i
 <br/><sub>05 · Hint &nbsp; / &nbsp; 06 · Board options &nbsp; / &nbsp; 07 · Analysis &nbsp; / &nbsp; 08 · Analysis palette</sub>
 </div>
 
-<sub>Eight genuine owner-supplied screens in compact, low-resolution preview strips. Full-size gallery remains in the local launch package. Artwork clearance is pending before public publication. Screenshots show the interface, not independent multiplayer test results.</sub>
+<sub>Eight genuine owner-supplied screens in compact, low-resolution preview strips. Full-size gallery remains in the local launch package. Artwork rights review remains pending. Screenshots show the interface, not independent multiplayer test results.</sub>
 
 </details>
 
@@ -106,9 +106,9 @@ The board is the focus. Controls stay monochrome; changing palettes changes the 
 | Target API | 35 |
 | Version code | 8 |
 | Application ID | `com.krishn4w.chessyu` |
-| Availability | APK attached to private release |
+| Availability | Public APK available |
 
-[View v1.0.0 release](https://github.com/krishn4w/Chess-Yu/releases/tag/v1.0.0). Repository access is required. The release description reports a signed APK; physical two-device testing and independent signature verification remain separate checks.
+[View v1.0.0 release](https://github.com/krishn4w/Chess-Yu/releases/tag/v1.0.0). The release description reports a signed APK; physical two-device testing and independent signature verification remain separate checks.
 
 ## Engineering
 
@@ -127,4 +127,4 @@ An independent project by [Krishn4w](https://github.com/krishn4w). Not affiliate
 </div>
 
 
-<sub>Part of the [KRISHN4W product collection](https://github.com/krishn4w#products). Documentation refreshed 7 December 2026.</sub>
+<sub>Part of the [KRISHN4W product collection](https://github.com/krishn4w#projects). Documentation refreshed 7 December 2026.</sub>
