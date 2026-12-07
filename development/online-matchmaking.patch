@@ -1,0 +1,449 @@
+--- a/online-service.mjs
++++ b/online-service.mjs
+@@ -1,6 +1,7 @@
+ import { randomBytes } from 'node:crypto';
+ import { Chess } from 'chess.js';
+ import QRCode from 'qrcode';
++import { matchmake } from './matchmaking.mjs';
+ const originAndroid='https://appassets.androidplatform.net';
+ const alphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+ const codeRegex=/^[2-9A-HJ-NP-Z]{12}$/;
+@@ -8,7 +9,7 @@
+ const newCode=()=>Array.from(randomBytes(12),b=>alphabet[b&31]).join('');
+ const err=(status,message)=>Object.assign(new Error(message),{status});
+ const slugName=value=>typeof value==='string'&&value.trim()?value.trim().slice(0,24):'Guest';
+-const roomPath=id=>'chess-yu-room/'+id+'.json';
++const roomPath=id=> (id.startsWith('queue-v1-')?'chess-yu-queue/':'chess-yu-room/')+id+'.json';
+ 
+ export function memoryStore(){
+  const data=new Map();return {
+@@ -29,12 +30,12 @@
+ function makeGame(room){let g=new Chess();for(const m of room.moves)g.move(m);return g;}
+ function clock(r,g,now){
+  let ms={...r.ms},result=r.result;
+- if(!result&&r.players.b){let side=g.turn();ms[side]=Math.max(0,ms[side]-(now-r.mark));if(!ms[side])result={winner:side==='w'?'b':'w',reason:'Time expired'};}
++ if(!result&&r.players.b){let side=g.turn();ms[side]=Math.max(0,ms[side]-Math.max(0,now-r.mark));if(!ms[side])result={winner:side==='w'?'b':'w',reason:'Time expired'};}
+  return {ms,result};
+ }
+ function snapshot(r,color,now){
+  const g=makeGame(r),{ms,result}=clock(r,g,now);
+- return {id:r.id,color,players:r.players,history:r.moves,ms,result,expires:r.expires,joined:!!r.players.b,turn:g.turn(),fen:g.fen()};
++ return {id:r.id,color,players:r.players,history:r.moves,ms,result,expires:r.expires,joined:!!r.players.b,turn:g.turn(),fen:g.fen(),...(r.kind?{kind:r.kind,rated:false}:{})};
+ }
+ async function body(req){
+  if(Number(req.headers['content-length']||0)>4096)throw err(413,'Request too large.');
+@@ -45,7 +46,7 @@
+  let b='';for await(const c of req){b+=c;if(b.length>4096)throw err(413,'Request too large.');}
+  try {const x=JSON.parse(b||'{}');if(!x||typeof x!=='object')throw Error();return x;}catch{throw err(400,'Invalid JSON.');}
+ }
+-export function handler(store,{publicOrigin, now=Date.now,deployed=false}={}){
++export function handler(store,{publicOrigin, now=Date.now,deployed=false,authenticateMatch}={}){
+  const limits=new Map();
+  return async(req,res)=>{
+   const origin=req.headers.origin;
+@@ -57,7 +58,26 @@
+   try{
+    const u=new URL(req.url,'http://localhost');
+    if(req.method==='OPTIONS')return origin===originAndroid?reply(204):reply(403,{error:'Origin not permitted.'});
+-   if(u.pathname==='/api/health'&&req.method==='GET')return reply(200,{service:'Chess-Yu',protocol:1,rooms:true});
++   if(u.pathname==='/api/health'&&req.method==='GET')return reply(200,{service:'Chess-Yu',protocol:1,rooms:true,...(authenticateMatch?{matchmaking:true}:{})});
++   if(u.pathname==='/api/matchmaking'&&req.method==='POST'){
++    if(!authenticateMatch)throw err(404,'Matchmaking is not enabled.');
++    const auth=String(req.headers.authorization||'');
++    if(!/^Bearer [A-Za-z0-9._~-]{1,4096}$/.test(auth))throw err(401,'Sign in to play online.');
++    const b=await body(req), account=await authenticateMatch(auth.slice(7));
++    const state=await matchmake({store,account:account?{id:account.id,name:slugName(b.name)}:null,action:b.action,minutes:b.minutes,now,
++     createRoom:({white,black,minutes,now:t})=>({id:newCode(),kind:'matchmaking',
++      seats:{w:token(),b:token()},players:{w:white,b:black},moves:[],ms:{w:minutes*60000,b:minutes*60000},
++      mark:t+2500,expires:t+3600000,discard:t+3600000,result:null}),
++     deliver:async(r,c,t)=>{
++      if(!await store.put(r.id,r,undefined)){
++       const existing=await store.get(r.id);
++       if(!existing||existing.v.seats[c]!==r.seats[c])throw err(503,'Match could not be opened.');
++       r=existing.v;
++      }
++      return {status:'matched',room:{...snapshot(r,c,t),token:r.seats[c]}};
++     }});
++    return reply(200,state);
++   }
+    const base=publicOrigin||'http://'+req.headers.host;
+    if(req.method==='POST'&&u.pathname==='/api/rooms'){
+     if(deployed){
+@@ -84,6 +104,7 @@
+     const auth=String(req.headers.authorization||'').replace(/^Bearer /,'');
+     const c=auth?['w','b'].find(x=>r.seats[x]===auth):null;
+     if(op==='join'&&method==='POST'){
++     if(r.kind==='matchmaking')throw err(404,'Room not found.');
+      if(r.players.b)throw err(409,'This room already has two players.');
+      r.seats.b=token();r.players.b=slugName(b.name);r.mark=t;
+      if(await store.put(id,r,row.rev))return reply(200,{...snapshot(r,'b',t),token:r.seats.b});
+@@ -92,6 +113,7 @@
+     if(!c)throw err(401,'This seat is not available.');
+     if(!op&&method==='GET')return reply(200,snapshot(r,c,t));
+     if(op==='qr'&&method==='POST'){
++     if(r.kind==='matchmaking')throw err(403,'Matchmade games do not have invites.');
+      if(c!=='w')throw err(403,'Only the host can generate this invite.');
+      const invite=new URL('/',base);invite.searchParams.set('join',id);
+      return reply(200,{invite:invite.href,image:await QRCode.toDataURL(invite.href,{margin:2,width:280,errorCorrectionLevel:'M'})});
+--- a/api/chess.mjs
++++ b/api/chess.mjs
+@@ -1,11 +1,13 @@
+ import * as blob from '@vercel/blob';
++import { chessMatchAuth } from '../match-auth.mjs';
+ import { handler, blobStore } from '../online-service.mjs';
+ const domain=process.env.VERCEL_PROJECT_PRODUCTION_URL||'chess-yu-online.vercel.app';
+-const run=handler(blobStore(blob),{deployed:true,publicOrigin:process.env.PUBLIC_ORIGIN||'https://'+domain});
++const run=handler(blobStore(blob),{deployed:true,authenticateMatch:chessMatchAuth(),publicOrigin:process.env.PUBLIC_ORIGIN||'https://'+domain});
+ export default function(req,res){
+  const url=new URL(req.url,'https://'+domain),route=url.searchParams.get('route');
+  if(!url.pathname.startsWith('/api/rooms')&&url.pathname!=='/api/health'){
+-  if(route==='health') req.url='/api/health';
++  if(route==='matchmaking') req.url='/api/matchmaking';
++  else if(route==='health') req.url='/api/health';
+   else if(route==='rooms')req.url='/api/rooms';
+   else if(route&&/^[2-9A-HJ-NP-Z]{12}(?:\/(?:join|move|resign|qr))?$/.test(route)) req.url='/api/rooms/'+route;
+  }
+--- a/vercel.json
++++ b/vercel.json
+@@ -4,6 +4,10 @@
+     {
+       "source": "/api/health",
+       "destination": "/api/chess?route=health"
++    },
++    {
++      "source": "/api/matchmaking",
++      "destination": "/api/chess?route=matchmaking"
+     },
+     {
+       "source": "/api/rooms",
+--- a/public/app.js
++++ b/public/app.js
+@@ -61,6 +61,7 @@
+ }
+ let pieceSerial=0;
+ 
++let fallbackMatch=false;
+ let nearby=null,nearbyStatus='',radar=null,viewPly=null, tapeKey='', game=new Chess(),mode='bot',selected='',flipped=false,botIndex=0,result=null,room=null,qr='',note='',review=[],ri=0,gameKey=0,botPending=false,lastSnapshot=null,polling=false,reviewMessage='',lineMove=null,reviewResult=null;
+ const get=(key,def)=>{try{return JSON.parse(localStorage.getItem('chessyou.'+key))??def}catch{return def}}, put=(k,v)=>{try{localStorage.setItem('chessyou.'+k,JSON.stringify(v));return true}catch{return false}};
+ const sfPath='/vendor/stockfish-19-lite-single.js',fullPath='/vendor/stockfish-19-single.js';
+@@ -179,7 +180,7 @@
+ }
+ function allowNew(){return result||!((mode==='online'&&room?.joined)||(mode==='nearby'&&nearby?.connected)||(['bot','local'].includes(mode)&&game.history().length))||confirm('Leave the current game?')}
+ function openStart(){closePlay();const b=$('botsScreen');if(b.open)b.close();const d=$('startScreen');const resume=$('resumeText');
+- if(resume)resume.textContent=mode==='online'&&room?.joined&&!result?'Resume friend match':mode==='bot'&&game.history().length&&!result?'Resume vs '+botName():mode==='local'&&game.history().length?'Resume local match':'Return to board';
++ if(resume)resume.textContent=mode==='online'&&room?.joined&&!result?(room.kind==='matchmaking'?'Resume online match':'Resume friend match'):mode==='bot'&&game.history().length&&!result?'Resume vs '+botName():mode==='local'&&game.history().length?'Resume local match':'Return to board';
+  if(!d.open)d.showModal()}
+ function closeStart(){if($('startScreen').open)$('startScreen').close()}
+ let rosterFilter='All';
+@@ -301,7 +302,7 @@
+ let onlinePending=null;
+ function live(){if(sfFailed&&mode==='bot')return false;if(viewPly!==null)return false;if(mode==='review')return false;if(mode==='setup'||result||botPending)return false;if(mode==='nearby')return nearby?.connected&&game.turn()===nearby.color;if(mode==='online')return !onlinePending&&!friendOffline&&room?.joined&&room.color===game.turn();return mode==='local'||game.turn()===humanColor}
+ function localResult(){if(game.isCheckmate())return {winner:opp(game.turn()),reason:'Checkmate'};if(game.isDraw())return {winner:null,reason:'Draw'};return null}
+-function outcome(r){result=r;if(!r)return;if(mode==='bot'&&customElo===null&&r.winner===humanColor&&!progress[bots[botIndex].id]){progress[bots[botIndex].id]=bots[botIndex].points;put('progress',progress);note='First victory! +'+bots[botIndex].points+' mission points.'}if(!lastSnapshot&&mode!=='review'){lastSnapshot={moves:game.history({verbose:true}).map(({from,to,promotion})=>({from,to,promotion})),result:r,players:room?.players||playerNames()};put('lastGame',lastSnapshot);if(lastSnapshot.moves.length)try{saveRecord({...lastSnapshot,kind:mode==='online'?'Friend match':mode==='nearby'?'Bluetooth':mode==='bot'?'Bot match':'Pass & Play'})}catch(e){note=e.message};}}
++function outcome(r){result=r;if(!r)return;if(mode==='bot'&&!fallbackMatch&&customElo===null&&r.winner===humanColor&&!progress[bots[botIndex].id]){progress[bots[botIndex].id]=bots[botIndex].points;put('progress',progress);note='First victory! +'+bots[botIndex].points+' mission points.'}if(!lastSnapshot&&mode!=='review'){lastSnapshot={moves:game.history({verbose:true}).map(({from,to,promotion})=>({from,to,promotion})),result:r,players:room?.players||playerNames()};put('lastGame',lastSnapshot);if(lastSnapshot.moves.length)try{saveRecord({...lastSnapshot,kind:mode==='online'?(room?.kind==='matchmaking'?'Online match':'Friend match'):mode==='nearby'?'Bluetooth':mode==='bot'?(fallbackMatch?'Bot fallback · Unrated':'Bot match'):'Pass & Play'})}catch(e){note=e.message};}}
+ const playerNames=()=>mode==='nearby'?(nearby?.color==='w'?{w:'You',b:'Opponent'}:{w:'Opponent',b:'You'}):mode==='bot'?{[humanColor]:'You',[opp(humanColor)]:botName()}:{w:'White',b:'Black'};
+ function positionForView(){
+  if(viewPly===null||mode==='review')return mode==='online'&&onlinePending?onlinePending.preview:game;
+@@ -355,7 +356,7 @@
+  $('oppAvatar').textContent=mode==='bot'&&top!==humanColor?'♞':label(top).slice(0,1).toUpperCase();
+  $('myAvatar').textContent=mode==='bot'&&bottom!==humanColor?'♞':label(bottom).slice(0,1).toUpperCase();
+  $('oppAvatar').dataset.tone=top==='b'?'dark':'light';$('myAvatar').dataset.tone=bottom==='b'?'dark':'light';
+- $('oppInfo').textContent=mode==='bot'&&top!==humanColor?(customElo===null?bots[botIndex].label+' · '+bots[botIndex].elo+(botIndex===BOSS?' MAX':bots[botIndex].elo<1320?' est.':' target'):sfLabel(customElo)):side(top);
++ $('oppInfo').textContent=mode==='bot'&&top!==humanColor?(fallbackMatch?'Bot · Unrated':customElo===null?bots[botIndex].label+' · '+bots[botIndex].elo+(botIndex===BOSS?' MAX':bots[botIndex].elo<1320?' est.':' target'):sfLabel(customElo)):side(top);
+  $('state').textContent=mode==='review'?'Review · ply '+ri:viewPly!==null?'Viewing move '+viewPly:result?(result.winner?side(result.winner)+' wins':'Draw')+' · '+result.reason:sfFailed?'Engine unavailable':mode==='online'&&onlinePending?'Sending move…':botPending?'Bot is thinking…':mode==='online'&&!room?.joined?'Invite a friend':side(game.turn())+' to move'+(game.inCheck()?' · check':'');
+  const taken=mode==='online'&&onlinePending?[...onlinePending.history,...h]:h;
+  captures('oppCaptures',top,taken);captures('myCaptures',bottom,taken);clockview()
+@@ -391,7 +392,8 @@
+   const active=tape.querySelector('.current');tape.scrollLeft=active?Math.max(0,active.offsetLeft-tape.firstElementChild.offsetLeft-tape.clientWidth/2):0
+  }
+  $('matchType').textContent={bot:'Play vs Bot',local:'Pass & Play',setup:'Friend invite',online:'Friend Match',nearby:'Nearby Bluetooth',review:'Analysis Board'}[mode];
+- $('matchStatus').textContent=mode==='online'?'Casual room':mode==='bot'&&customElo!==null?sfLabel(customElo):mode==='review'?at+' / '+n:mode==='bot'?'Bot missions':'';
++ if(fallbackMatch||room?.kind==='matchmaking')$('matchType').textContent='Play Online';
++ $('matchStatus').textContent=fallbackMatch?'Bot · Unrated':room?.kind==='matchmaking'?'Human · Unrated':mode==='online'?'Casual room':mode==='bot'&&customElo!==null?sfLabel(customElo):mode==='review'?at+' / '+n:mode==='bot'?'Bot missions':'';
+  if(mode==='nearby')$('matchStatus').textContent=nearby?.connected?'Casual · untimed':'Disconnected';
+  const engineStatus=mode==='bot'&&activeBotElo()>=1320&&sfReady&&sfDepth&&!botPending&&!result?'Engine: '+(sfIdentity||'Stockfish 19')+' · depth '+sfDepth:'';
+  const message=mode==='review'?(reviewLines.length?'':reviewMessage):(note||engineStatus);
+@@ -461,6 +463,7 @@
+  else training()
+ }
+ function reset(m){
++ fallbackMatch=false;
+  if(nearby || mode==='setup'&&m!=='nearby'){globalThis.ChessYuNearby?.disconnect();nearby=null;nearbyStatus=''}
+  onlinePending=null;nextOnlinePoll=0;radar=null;scanRun++;scanRunning=false;grades=[];qrLoading=false;friendOffline=false;sfFailed=false;sfDepth=0;sfIdentity='';timerState=null;timerHistory=[];hintMove=null;viewPly=null;gameKey++;cancelStockfish();game=new Chess();mode=m;selected='';room=null;qr='';note='';result=null;botPending=false;lastSnapshot=null;flipped=false;render()}
+ function panel(){const c=$('content');c.replaceChildren();const scanning=mode==='setup'&&!!radar;
+@@ -523,7 +526,7 @@
+  }
+  if(mode==='nearby'){title('Nearby Bluetooth',nearby?.connected?'Casual match · untimed':'Bluetooth connection ended.');c.append(button('Back to match',closePlay,'primary'));if(nearby?.connected&&!result)c.append(button('Resign',nearbyResign));}
+  if(mode==='online'&&room){
+-  title('Online friend match',room.joined?'Casual game · no points at stake':'Scan the QR on another device or share the room code or link.');
++  title(room.kind==='matchmaking'?'Online match':'Online friend match',room.joined?'Casual game · no points at stake':'Scan the QR on another device or share the room code or link.');
+   if(!room.joined){
+    const expiry=html('p','', 'eyebrow');expiry.id='expiry';c.append(expiry);
+    if(room.expires<=Date.now()){
+@@ -927,6 +930,58 @@
+ $('openPlay').onclick=openStart;$('headerBack').onclick=openStart;
+ $('botsBack').onclick=openStart;$('startBot').onclick=botsScreen;
+ $('startLocal').onclick=()=>{if(allowNew()){closeStart();reset('local')}};
++// The staging host supplies a dedicated Chess-Yu sign-in adapter.
++const matchAuth=globalThis.ChessYuMatchAuth;
++const mq=$('matchQueue'),mqContent=$('matchQueueBody');
++let searchRunning=false, cancelSearch=false;
++const showQueue=()=>{
++ if(!allowNew())return;
++ closeStart();
++ mqContent.replaceChildren();
++ const desc=html('p','We’ll look for a player. If nobody joins, a labeled, unrated bot match starts automatically.','muted');
++ const time=select([[3,'3 minutes'],[5,'5 minutes'],[10,'10 minutes'],[15,'15 minutes']],5);
++ time.setAttribute('aria-label','Time per side');
++ const status=html('p','', 'eyebrow');status.setAttribute('role','status');
++ const back=button('Back',()=>{if(searchRunning){cancelSearch=true;back.disabled=true;status.textContent='Leaving the queue…'}else{mq.close();openStart()}});
++ const play=button('Find opponent',async()=>{
++  if(searchRunning)return;
++  const minutes=Number(time.value);
++  searchRunning=true;cancelSearch=false;play.disabled=true;time.disabled=true;
++  status.textContent='Connecting…';
++  try{
++   const access=await matchAuth.getAccessToken();
++   if(cancelSearch){mq.close();openStart();return}
++   if(!access)throw Error('Sign in to play online.');
++   let action='join';
++   for(;;){
++    const sent=cancelSearch?'cancel':action;
++    const data=await req('/api/matchmaking',{action:sent,minutes,name:matchAuth.displayName?.()},access);
++    if(data.status==='matched'){
++      mq.close();enter(data.room);closePlay();return;
++    }
++    if(data.status==='idle'||(cancelSearch&&data.status==='bot')){
++      mq.close();openStart();return;
++    }
++    if(data.status==='bot'){
++      mq.close();clearSeat();customElo=null;botIndex=5+Math.floor(Math.random()*3);reset('bot');fallbackMatch=true;
++      timerState={w:minutes*60000,b:minutes*60000,inc:0,since:performance.now()};render();return;
++    }
++    if(data.status!=='waiting')throw Error('Could not open the matchmaking queue.');
++    action='poll';if(cancelSearch)continue;
++    status.textContent='Looking for a player…';
++    await new Promise(resolve=>setTimeout(resolve,1000));
++   }
++  }catch(e){status.textContent=e.message}
++  finally{searchRunning=false;play.disabled=false;time.disabled=false;back.disabled=false;}
++ },'primary');
++ const buttons=html('div',undefined,'row');buttons.append(play,back);
++ mqContent.append(desc,time,status,buttons);mq.showModal();
++};
++if(typeof matchAuth?.getAccessToken==='function' && onlineEnabled()){
++ $('startMatchmaking').style.removeProperty('display');
++ $('startMatchmaking').onclick=showQueue;
++ mq.addEventListener('cancel',e=>{if(searchRunning){e.preventDefault();cancelSearch=true;mqContent.querySelector('[role=status]').textContent='Leaving the queue…'}else{e.preventDefault();mq.close();openStart()}});
++}
+ $('startFriend').onclick=()=>{if(mode==='online'||mode==='nearby'){closeStart();showPlay()}else if(allowNew()){closeStart();reset('setup');showPlay()}};
+ $('startAnalysis').onclick=()=>{closeStart();openReview()};
+ $('resumeGame').onclick=closeStart;
+@@ -1077,6 +1132,7 @@
+  $('startFriend').querySelector('small').textContent=onlineOrigin?'Online invites & Bluetooth':'Nearby Bluetooth radar';
+  window.chessYuAndroidBack=()=>{
+   if($('playDialog').open&&mode==='setup'&&radar){exitRadar();return true}
++  if($('matchQueue').open){$('matchQueue').dispatchEvent(new Event('cancel',{cancelable:true}));return true}
+   for(const id of ['prom','settingsDialog','playDialog','archiveDialog']){
+    const d=$(id);if(d?.open){d.close();return true}
+   }
+--- a/public/index.html
++++ b/public/index.html
+@@ -31,6 +31,7 @@
+ <div class="screenbody new-game"><div class="brand-card"><img class="brand-mark" src="/icon.svg" alt="Pawn, knight and rook on a chessboard" width="158" height="120"><p>Chess-Yu</p><small>One move closer.</small></div>
+ <div class="home-caption"><span>CHOOSE A MODE</span></div>
+ <button class="launcher launch-primary" id="startBot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-6ZM12 6V3M2 12v3m20-3v3M9 11v1m6-1v1m-6 4h6"/></svg><span class="launcher-copy"><strong>Play Bots</strong><small>17 opponents · 1–3000 custom strength</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
++<button class="launcher" id="startMatchmaking" style="display:none" type="button"><span class="launcher-copy"><strong>Play Online</strong><small>Find an opponent</small></span></button>
+ <div class="home-mode-grid"><button class="launcher" id="startFriend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.9M16 4a4 4 0 0 1 0 8"/><circle cx="8" cy="8" r="4"/></svg><span class="launcher-copy"><strong>Play a Friend</strong><small>Online invite or QR</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+ <button class="launcher" id="startLocal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/><path d="M3 3h6v6H3zM9 9h6v6H9zM15 15h6v6h-6z" fill="currentColor" stroke="none"/></svg><span class="launcher-copy"><strong>Pass &amp; Play</strong><small>Two players, one device</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+ <button class="launcher" id="startAnalysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15l4-5 3 2 5-7"/></svg><span class="launcher-copy"><strong>Analysis</strong><small>Review your moves</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+@@ -39,6 +40,7 @@
+ <button class="launcher" id="startArchive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="4" y="4" width="16" height="5" rx="1"/><path d="M6 9v11h12V9m-9 4h6"/></svg><span class="launcher-copy"><strong>Game Library</strong><small>Saved games and PGN import</small></span><span aria-hidden="true">›</span></button>
+ <button class="launcher continue" id="resumeGame"><span id="resumeText">Return to board</span><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></button><p class="muted menuTip">No account needed</p>
+ </div></dialog>
++<dialog id="matchQueue" class="screen" aria-labelledby="matchQueueTitle"><header class="screenbar"><h1 id="matchQueueTitle">Play Online</h1></header><div class="screenbody new-game" id="matchQueueBody"></div></dialog>
+ <dialog id="archiveDialog" class="screen" aria-labelledby="archiveTitle"><header class="screenbar"><button id="archiveBack" class="iconbutton" aria-label="Back from Game Library">‹</button><h1 id="archiveTitle">Game Library</h1></header><div class="screenbody" id="archiveBody"></div></dialog>
+ <dialog id="learnScreen" class="screen" aria-labelledby="learnTitle"><header class="screenbar"><button class="iconbutton" id="learnBack" aria-label="Back from Learn">‹</button><h1 id="learnTitle">Learn</h1></header><div class="screenbody learn-body" id="learnBody"></div></dialog>
+ <dialog id="botsScreen" class="screen" aria-labelledby="botsTitle">
+--- /dev/null
++++ b/matchmaking.mjs
+@@ -0,0 +1,63 @@
++import { createHash } from 'node:crypto';
++
++const HEARTBEAT = 5000, WAIT = 10000, CLAIM_TTL = 120000, MAX_QUEUE = 40;
++const accountKey = id => createHash('sha256').update(id).digest('hex');
++const error = (status, message) => Object.assign(new Error(message), {status});
++const gone = () => ({status:'idle'});
++
++// One compare-and-swap per time control. A pairing is committed before the
++// room is created, so both players recover the same seat after a missed reply.
++export async function matchmake({store, account, action, minutes, now, createRoom, deliver}) {
++ if (!account?.id || typeof account.id !== 'string') throw error(401, 'Sign in to play online.');
++ if (![3,5,10,15].includes(minutes) || !['join','poll','cancel'].includes(action))
++   throw error(400, 'Invalid matchmaking request.');
++ const id = accountKey(account.id);
++ const path = 'queue-v1-' + minutes;
++ for (let retries = 0; retries < 8; retries++) {
++   const current = await store.get(path), t = now();
++   const q = current?.v || {waiting:{}, claims:{}};
++   for (const k of Object.keys(q.claims)) if (q.claims[k].until <= t) delete q.claims[k];
++   for (const k of Object.keys(q.waiting)) if (q.waiting[k].last + HEARTBEAT <= t) delete q.waiting[k];
++   const own = q.waiting[id];
++   const claim = q.claims[id];
++   if (claim) {
++     if (claim.status === 'matched') return deliver(claim.room, claim.color, t);
++     if (action !== 'join') return {status:'bot', rated:false};
++     delete q.claims[id];
++   }
++   if (action !== 'join' && !own) return gone();
++   if (action === 'cancel') {
++     delete q.waiting[id];
++     if (await store.put(path,q,current?.rev)) return gone();
++     continue;
++   }
++   const start = own?.start ?? t;
++   const self = {start, last:t, name:own?.name ?? account.name};
++   let result;
++   if (own && t >= start + WAIT) {
++     delete q.waiting[id];
++     q.claims[id] = {status:'bot',until:t+CLAIM_TTL};
++     result = {status:'bot',rated:false};
++   } else {
++     if (Object.keys(q.claims).length >= 158) throw error(429, 'Matchmaking is busy. Try again shortly.');
++     const other = Object.entries(q.waiting)
++        .filter(([k,v]) => k !== id && v.start + WAIT > t)
++        .sort((a,b) => a[1].start-b[1].start)[0];
++     if (other) {
++       const [key, first] = other;
++       const room = createRoom({white:first.name, black:self.name, minutes, now:t});
++       delete q.waiting[key]; delete q.waiting[id];
++       q.claims[id] = {status:'matched',color:'b',room,until:t+CLAIM_TTL};
++       q.claims[key] = {status:'matched',color:'w',room,until:t+CLAIM_TTL};
++       if (await store.put(path,q,current?.rev)) return deliver(room,'b',t);
++       continue;
++     }
++     if ((!own && Object.keys(q.waiting).length >= MAX_QUEUE) || Object.keys(q.claims).length >= 160)
++       throw error(429, 'Matchmaking is busy. Try again shortly.');
++     q.waiting[id] = self;
++     result = {status:'waiting', retryMs:1000, fallbackInMs:Math.max(0,start+WAIT-t)};
++   }
++   if (await store.put(path,q,current?.rev)) return result;
++ }
++ throw error(503, 'Matchmaking is busy. Retry shortly.');
++}
+--- /dev/null
++++ b/match-auth.mjs
+@@ -0,0 +1,16 @@
++// Separate from Yink credentials. Configure only on an isolated staging deployment.
++export function chessMatchAuth(env = process.env, request = fetch) {
++ if (env.CHESSYU_MATCHMAKING_ENABLED !== '1') return undefined;
++ const origin = String(env.CHESSYU_SUPABASE_URL || '').replace(/\/$/,'');
++ const key = env.CHESSYU_SUPABASE_PUBLISHABLE_KEY;
++ if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(origin) || !key?.startsWith('sb_publishable_')) return undefined;
++ return async (jwt) => {
++   const result = await request(origin+'/auth/v1/user', {
++     headers:{apikey:key,Authorization:'Bearer '+jwt}, redirect:'error', signal:AbortSignal.timeout(4500)
++   });
++   if ([400,401,403].includes(result.status)) return null;
++   if (!result.ok) throw Error('Authentication service unavailable');
++   const u = await result.json();
++   return !u.is_anonymous && typeof u.id==='string' && /^[\da-f-]{36}$/i.test(u.id) ? {id:u.id} : null;
++ };
++}
+--- /dev/null
++++ b/matchmaking.test.mjs
+@@ -0,0 +1,74 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {createServer} from 'node:http';
++import {handler,memoryStore} from './online-service.mjs';
++import {chessMatchAuth} from './match-auth.mjs';
++async function setup(t, enabled=true){
++ let time=1000000;
++ const auth = enabled ? async token => /^[A-Z]$/.test(token) ? {id:token} : null : undefined;
++ const s=createServer(handler(memoryStore(),{now:()=>time,authenticateMatch:auth}));
++ await new Promise(resolve=>s.listen(0,'127.0.0.1',resolve));
++ t.after(()=>new Promise(resolve=>s.close(resolve)));
++ const call=async(path,body,token)=>{
++  const res=await fetch('http://127.0.0.1:'+s.address().port+path,{
++   method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'content-type':'application/json'}),...(token?{authorization:'Bearer '+token}:{})},
++   body:body===undefined?undefined:JSON.stringify(body)});
++  return [res.status,await res.json()];
++ };
++ return {call, queue:(token,action='join',minutes=5)=>call('/api/matchmaking',{action,minutes,name:token},token),
++   advance:ms=>{time+=ms}};
++}
++test('matching stays off without staging auth',async t=>{
++ const {queue}=await setup(t,false);
++ assert.equal((await queue('A'))[0],404);
++});
++test('two authenticated players recover distinct seats and exchange legal moves',async t=>{
++ const {call,queue}=await setup(t);
++ assert.equal((await queue('bad'))[0],401);
++ const pair = await Promise.all([queue('A'),queue('B')]);
++ assert.deepEqual(pair.map(([,v])=>v.status).sort(),['matched','waiting']);
++ const [,a]=await queue('A','poll'), [,b]=await queue('B','poll');
++ assert.equal(a.room.id,b.room.id);
++ assert.notEqual(a.room.token,b.room.token);
++ assert.notEqual(a.room.color,b.room.color);
++ assert.equal(a.room.rated,false);
++ assert.equal(a.room.kind,'matchmaking');
++ assert.deepEqual(a.room.ms,{w:300000,b:300000});
++ const w=a.room.color==='w'?a.room:b.room, black=a.room.color==='b'?a.room:b.room;
++ const url='/api/rooms/'+w.id;
++ assert.equal((await call(url,undefined,'C'))[0],401);
++ assert.equal((await call(url+'/qr',{},w.token))[0],403);
++ assert.equal((await call(url+'/join',{}))[0],404);
++ assert.equal((await call(url+'/move',{from:'e2',to:'e4'},w.token))[0],200);
++ assert.equal((await call(url+'/move',{from:'e7',to:'e5'},black.token))[0],200);
++ assert.equal((await call(url,undefined,w.token))[1].history.length,2);
++ assert.equal((await queue('C','poll'))[1].status,'idle');
++});
++test('fallback is automatic and unrated only after a live ten-second wait',async t=>{
++ const {queue,advance}=await setup(t);
++ assert.equal((await queue('A'))[1].status,'waiting');
++ assert.equal((await queue('A'))[1].status,'waiting'); // not matched with itself
++ assert.equal((await queue('B','join',3))[1].status,'waiting'); // different clocks
++ for(let i=0;i<4;i++){advance(2000);assert.equal((await queue('A','poll'))[1].status,'waiting');}
++ advance(2000);
++ assert.deepEqual((await queue('A','poll'))[1],{status:'bot',rated:false});
++ assert.deepEqual((await queue('A','poll'))[1],{status:'bot',rated:false}); // lost response
++ assert.equal((await queue('B','poll',3))[1].status,'idle'); // disconnected
++});
++test('canceled searches are not matched',async t=>{
++ const {queue}=await setup(t);
++ await queue('A'); assert.equal((await queue('A','cancel'))[1].status,'idle');
++ assert.equal((await queue('B'))[1].status,'waiting');
++});
++test('matches use a separate provider and reject anonymous accounts',async()=>{
++ assert.equal(chessMatchAuth({CHESSYU_MATCHMAKING_ENABLED:'1',CHESSYU_SUPABASE_URL:'https://stage.supabase.co',CHESSYU_SUPABASE_PUBLISHABLE_KEY:'service-role'}),undefined);
++ let anonymous=true;
++ const authenticate=chessMatchAuth({CHESSYU_MATCHMAKING_ENABLED:'1',CHESSYU_SUPABASE_URL:'https://stage.supabase.co',CHESSYU_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture'},async(url,request)=>{
++  assert.equal(url,'https://stage.supabase.co/auth/v1/user');
++  assert.equal(request.redirect,'error');
++  assert.equal(request.headers.Authorization,'Bearer fixture');
++  return new Response(JSON.stringify({is_anonymous:anonymous,id:'00000000-0000-0000-0000-000000000001',email:'not-returned@example.test'}));
++ });
++ assert.equal(await authenticate('fixture'),null);
++ anonymous=false;assert.deepEqual(await authenticate('fixture'),{id:'00000000-0000-0000-0000-000000000001'});
++});
+--- /dev/null
++++ b/MATCHMAKING-STAGING.md
+@@ -0,0 +1,17 @@
++# Chess-Yu matchmaking staging checkpoint
++
++The production Android build and Vercel deployment are unchanged.
++
++- Play Online searches for a signed-in player on the same time control.
++- If a live search reaches ten seconds without an opponent, play starts automatically against a local character, labeled **Bot · Unrated**. This earns no mission points and does not affect online standings.
++- Human matches are also unrated in this checkpoint. Friend invites, Bluetooth, and bot missions still work separately.
++- The API is disabled by default. Enable it on an isolated staging deployment only with CHESSYU_MATCHMAKING_ENABLED=1, a dedicated CHESSYU_SUPABASE_URL, and CHESSYU_SUPABASE_PUBLISHABLE_KEY. Do not use the Yink auth project or a service-role key.
++- The app entry point is hidden until a real Chess-Yu sign-in adapter provides ChessYuMatchAuth.getAccessToken() and an optional synchronous displayName(). No session is fabricated. The local backend tests use fixtures, not a live Google sign-in.
++
++## Verify before release
++
++1. Apply the patch to the Chess-Yu-Input-Source.zip checkout and run npm ci, npm test, and node --check public/app.js.
++2. Wire dedicated Chess-Yu OAuth and private staging storage. Check that the store's conditional writes work across concurrent Vercel instances. Four bounded buckets are appropriate only for a small beta; load-test before public access.
++3. On separate Android devices/accounts, open Play Online with the same clock. Check opposite colors, legal moves in both directions, clock/finish, and recovery after dropping a poll. Verify that QR and typed code still work without signing in.
++4. Test one signed-in player alone. After ten seconds, the built-in bot should start, visibly labeled, and game review and history should retain the unrated status. Confirm cancel prevents a match unless one is already committed. Check that expiring auth prompts a fresh sign-in rather than falling back silently.
++5. Do not ship or enable the live endpoint until real sign-in, the on-device queue, and production storage behavior pass.
